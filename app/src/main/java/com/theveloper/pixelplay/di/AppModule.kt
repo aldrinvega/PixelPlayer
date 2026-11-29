@@ -446,6 +446,8 @@ object AppModule {
             redactHeader("X-Emby-Token")
             redactHeader("X-Emby-Authorization")
             redactHeader("X-MediaBrowser-Token")
+            // Credentials carried in URLs: Helper key, Audiobookshelf token, Subsonic auth.
+            redactQueryParams("key", "token", "t", "s", "p")
         }
         
         // Connection pool with optimized connections for better performance
