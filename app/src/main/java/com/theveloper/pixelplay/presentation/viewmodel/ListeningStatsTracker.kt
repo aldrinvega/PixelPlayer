@@ -100,7 +100,10 @@ class ListeningStatsTracker @Inject constructor(
         isPlaying: Boolean
     ) {
         finalizeCurrentSession()
-        val safeSongId = songId?.takeIf { it.isNotBlank() }
+        // Audiobooks and Episodes are not music: they never count toward stats, history or mixes.
+        val safeSongId = songId?.takeIf {
+            it.isNotBlank() && !com.theveloper.pixelplay.data.spoken.SpokenRef.isSpoken(it)
+        }
         if (safeSongId == null) {
             return
         }

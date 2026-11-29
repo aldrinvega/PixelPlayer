@@ -166,6 +166,8 @@ class MusicService : MediaLibraryService() {
     @Inject
     lateinit var navidromeRepository: NavidromeRepository
     @Inject
+    lateinit var spokenProgressReporter: com.theveloper.pixelplay.data.spoken.SpokenProgressReporter
+    @Inject
     lateinit var listeningStatsTracker: ListeningStatsTracker
     @Inject
     @AppScope
@@ -1266,6 +1268,7 @@ class MusicService : MediaLibraryService() {
             // is producing — keeps thermal headroom and battery for playback.
             PlaybackActivityTracker.setPlaybackActive(isPlaying)
             syncLocalListeningStatsFromPlayer(player)
+            spokenProgressReporter.onIsPlayingChanged(player, isPlaying)
 
             if (isPlaying) {
                 reportNavidromePlayback("playing")
@@ -1315,6 +1318,7 @@ class MusicService : MediaLibraryService() {
             Timber.tag(TAG).d("Playback state changed: $playbackState")
             if (playbackState == Player.STATE_ENDED) {
                 listeningStatsTracker.finalizeCurrentSession()
+                spokenProgressReporter.onEnded(mediaSession?.player ?: engine.masterPlayer)
                 val mediaItem = (mediaSession?.player ?: engine.masterPlayer).currentMediaItem
                 getNavidromeId(mediaItem)?.let { navidromeId ->
                     appScope.launch(Dispatchers.IO) {
@@ -1351,6 +1355,7 @@ class MusicService : MediaLibraryService() {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 val state = if (engine.masterPlayer.isPlaying) "playing" else "paused"
                 reportNavidromePlayback(state)
+                spokenProgressReporter.onSeek(mediaSession?.player ?: engine.masterPlayer)
             }
 
             if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
@@ -1385,6 +1390,7 @@ class MusicService : MediaLibraryService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             syncLocalListeningStatsFromPlayer(mediaSession?.player ?: engine.masterPlayer, forceNewSession = true)
+            spokenProgressReporter.onMediaItemTransition(mediaSession?.player ?: engine.masterPlayer)
             if (isNavidromeMediaItem(mediaItem)) {
                 reportNavidromePlayback("starting")
                 if (engine.masterPlayer.isPlaying) {
@@ -1845,9 +1851,28 @@ class MusicService : MediaLibraryService() {
 
         return MediaItem.Builder()
             .setMediaId(snapshotItem.mediaId)
-            .setUri(MediaItemBuilder.playbackUri(snapshotItem.uri))
+            .setUri(MediaItemBuilder.playbackUri(sourceUriForRestore(snapshotItem.uri)))
             .setMediaMetadata(metadataBuilder.build())
             .build()
+    }
+
+    /**
+     * Snapshots store the URI the player was using, which for cloud items is the local stream
+     * proxy (`http://127.0.0.1:<port>/<scheme>/<id>`). The proxy gets a new port on every start,
+     * so turn those back into their source form and let them be resolved again.
+     */
+    private fun sourceUriForRestore(uri: String): String {
+        val parsed = runCatching { android.net.Uri.parse(uri) }.getOrNull() ?: return uri
+        if (parsed.scheme != "http" || parsed.host != "127.0.0.1") return uri
+        val segments = parsed.pathSegments
+        if (segments.size < 2) return uri
+        val id = segments[1]
+        return when (segments[0]) {
+            "abs" -> "abs:///$id"
+            "navidrome" -> "navidrome://$id"
+            "jellyfin" -> "jellyfin://$id"
+            else -> uri
+        }
     }
 
     private fun getOpenAppPendingIntent(): PendingIntent {
