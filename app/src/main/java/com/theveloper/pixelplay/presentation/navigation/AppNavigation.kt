@@ -504,6 +504,43 @@ fun AppNavigation(
                     )
                 }
             }
+            // Audiobooks and Podcasts Sections
+            composable(Screen.SpokenBook.route) { entry ->
+                val itemId = entry.arguments?.getString("itemId").orEmpty()
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel, animatedVisibilityScope = this) {
+                    com.theveloper.pixelplay.presentation.spoken.SpokenBookScreen(
+                        itemId = itemId,
+                        vm = com.theveloper.pixelplay.presentation.spoken.spokenViewModel(),
+                        player = playerViewModel,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+            }
+            composable(Screen.SpokenPodcast.route) { entry ->
+                val itemId = entry.arguments?.getString("itemId").orEmpty()
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel, animatedVisibilityScope = this) {
+                    com.theveloper.pixelplay.presentation.spoken.SpokenPodcastScreen(
+                        itemId = itemId,
+                        vm = com.theveloper.pixelplay.presentation.spoken.spokenViewModel(),
+                        player = playerViewModel,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+            }
+            composable(Screen.SpokenCollection.route) { entry ->
+                val kind = entry.arguments?.getString("kind").orEmpty()
+                val name = android.net.Uri.decode(entry.arguments?.getString("name").orEmpty())
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel, animatedVisibilityScope = this) {
+                    com.theveloper.pixelplay.presentation.spoken.SpokenCollectionScreen(
+                        kind = kind,
+                        name = name,
+                        vm = com.theveloper.pixelplay.presentation.spoken.spokenViewModel(),
+                        player = playerViewModel,
+                        open = com.theveloper.pixelplay.presentation.spoken.SpokenNavigation(navController),
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+            }
         }
     }
 }

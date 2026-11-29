@@ -435,8 +435,53 @@ fun LibraryScreen(
     playerViewModel: PlayerViewModel = hiltViewModel(),
     playlistViewModel: PlaylistViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
-    songInfoBottomSheetViewModel: SongInfoBottomSheetViewModel = hiltViewModel()
+    songInfoBottomSheetViewModel: SongInfoBottomSheetViewModel = hiltViewModel(),
+    spokenViewModel: com.theveloper.pixelplay.presentation.spoken.SpokenViewModel = com.theveloper.pixelplay.presentation.spoken.spokenViewModel()
 ) {
+    // Library has three Sections: Music (the original library), Audiobooks and Podcasts.
+    val section by spokenViewModel.section.collectAsStateWithLifecycle()
+    val switcher: @Composable () -> Unit = {
+        com.theveloper.pixelplay.presentation.spoken.LibrarySectionSwitcher(
+            selected = section,
+            onSelect = spokenViewModel::selectSection
+        )
+    }
+    when (section) {
+        com.theveloper.pixelplay.presentation.spoken.LibrarySection.MUSIC -> MusicLibraryScreen(
+            navController = navController,
+            playerViewModel = playerViewModel,
+            playlistViewModel = playlistViewModel,
+            libraryViewModel = libraryViewModel,
+            songInfoBottomSheetViewModel = songInfoBottomSheetViewModel,
+            sectionSwitcher = switcher,
+            spokenViewModel = spokenViewModel
+        )
+        else -> com.theveloper.pixelplay.presentation.spoken.SpokenLibraryScreen(
+            section = section,
+            navController = navController,
+            playerViewModel = playerViewModel,
+            spokenViewModel = spokenViewModel,
+            sectionSwitcher = switcher
+        )
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.R)
+@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun MusicLibraryScreen(
+    navController: NavController,
+    playerViewModel: PlayerViewModel,
+    playlistViewModel: PlaylistViewModel,
+    libraryViewModel: LibraryViewModel,
+    songInfoBottomSheetViewModel: SongInfoBottomSheetViewModel,
+    sectionSwitcher: @Composable () -> Unit,
+    spokenViewModel: com.theveloper.pixelplay.presentation.spoken.SpokenViewModel
+) {
+    // GET: Soulseek songs through the Helper. An extra pill after the music tabs that swaps in
+    // the Get page; the six music tabs themselves are unchanged.
+    val showMusicGet by spokenViewModel.showMusicGet.collectAsStateWithLifecycle()
     // La recolección de estados de alto nivel se mantiene mínima.
     val context = LocalContext.current // Added context
     val haptic = LocalHapticFeedback.current
@@ -929,6 +974,7 @@ fun LibraryScreen(
                         scrolledContainerColor = Color.Transparent
                     )
                 )
+                sectionSwitcher()
                 if (!isCompactNavigation) {
                     val showTabIndicator = false
                     PrimaryScrollableTabRow(
@@ -951,8 +997,9 @@ fun LibraryScreen(
                             TabAnimation(
                                 index = index,
                                 title = tabId.storageKey,
-                                selectedIndex = currentTabIndex,
+                                selectedIndex = if (showMusicGet) -2 else currentTabIndex,
                                 onClick = {
+                                    spokenViewModel.setShowMusicGet(false)
                                     scope.launch {
                                         pagerState.animateScrollToPage(
                                             targetPageForTabIndex(
@@ -968,9 +1015,21 @@ fun LibraryScreen(
                                 Text(
                                     text = stringResource(tabId.titleRes).uppercase(),
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (currentTabIndex == index) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (!showMusicGet && currentTabIndex == index) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
+                        }
+                        TabAnimation(
+                            index = tabTitles.size,
+                            title = "GET",
+                            selectedIndex = if (showMusicGet) tabTitles.size else currentTabIndex,
+                            onClick = { spokenViewModel.setShowMusicGet(true) }
+                        ) {
+                            Text(
+                                text = "GET",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (showMusicGet) FontWeight.Bold else FontWeight.Medium
+                            )
                         }
                         TabAnimation(
                             index = -1,
@@ -1037,7 +1096,9 @@ fun LibraryScreen(
                     )
                     // shape = AbsoluteSmoothCornerShape(cornerRadiusTL = 24.dp, smoothnessAsPercentTR = 60, /*...*/) // Your custom shape
                 ) {
-                    Column(Modifier.fillMaxSize()) {
+                    if (showMusicGet) {
+                        com.theveloper.pixelplay.presentation.spoken.MusicGetPage(spokenViewModel, playerViewModel)
+                    } else Column(Modifier.fillMaxSize()) {
                         // OPTIMIZACIÓN: La lógica de ordenamiento ahora es más eficiente.
                         val availableSortOptions by playerViewModel.availableSortOptions.collectAsStateWithLifecycle()
                         val sanitizedSortOptions = remember(availableSortOptions, currentTabId) {
@@ -3274,7 +3335,8 @@ fun AlbumGridItemRedesigned(
     isSelected: Boolean = false,
     selectionIndex: Int? = null,
     onLongPress: () -> Unit = {},
-    onSelectionToggle: () -> Unit = {}
+    onSelectionToggle: () -> Unit = {},
+    subtitleOverride: String? = null
 ) {
     val albumColorSchemePair by albumColorSchemePairFlow.collectAsStateWithLifecycle()
     val systemIsDark = LocalPixelPlayDarkTheme.current
@@ -3442,7 +3504,7 @@ fun AlbumGridItemRedesigned(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(album.artist, style = MaterialTheme.typography.bodySmall, color = onGradientColor.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(formatSongCount(album.songCount), style = MaterialTheme.typography.bodySmall, color = onGradientColor.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(subtitleOverride ?: formatSongCount(album.songCount), style = MaterialTheme.typography.bodySmall, color = onGradientColor.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -3553,7 +3615,8 @@ fun AlbumListItem(
     isSelected: Boolean = false,
     selectionIndex: Int? = null,
     onLongPress: () -> Unit = {},
-    onSelectionToggle: () -> Unit = {}
+    onSelectionToggle: () -> Unit = {},
+    subtitleOverride: String? = null
 ) {
     val albumColorSchemePair by albumColorSchemePairFlow.collectAsStateWithLifecycle()
     val systemIsDark = LocalPixelPlayDarkTheme.current
@@ -3723,7 +3786,7 @@ fun AlbumListItem(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                formatSongCount(album.songCount),
+                                subtitleOverride ?: formatSongCount(album.songCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = onGradientColor.copy(alpha = 0.7f),
                                 maxLines = 1,

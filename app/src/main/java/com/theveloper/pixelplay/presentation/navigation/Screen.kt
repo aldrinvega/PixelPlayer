@@ -56,4 +56,14 @@ sealed class Screen(val route: String) {
     object NavidromeDashboard : Screen("navidrome_dashboard")
     object JellyfinDashboard : Screen("jellyfin_dashboard")
 
+    // Audiobooks and Podcasts Sections
+    object SpokenBook : Screen("spoken_book/{itemId}") {
+        fun createRoute(itemId: String) = "spoken_book/$itemId"
+    }
+    object SpokenPodcast : Screen("spoken_podcast/{itemId}") {
+        fun createRoute(itemId: String) = "spoken_podcast/$itemId"
+    }
+    object SpokenCollection : Screen("spoken_collection/{kind}/{name}") {
+        fun createRoute(kind: String, name: String) = "spoken_collection/$kind/${android.net.Uri.encode(name)}"
+    }
 }
