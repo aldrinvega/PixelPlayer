@@ -238,6 +238,12 @@ fun FullPlayerContent(
     }
 
     val song = currentSong ?: retainedSong ?: return // Keep the player visible while transitioning
+    // Audiobooks and Episodes: skip buttons, speed and chapters instead of queue controls.
+    val spokenRef = remember(song.id) { com.theveloper.pixelplay.data.spoken.SpokenRef.parse(song.id) }
+    val isSpoken = spokenRef != null
+    val spokenViewModel = com.theveloper.pixelplay.presentation.spoken.spokenViewModel()
+    val spokenSpeed by spokenViewModel.speed.collectAsStateWithLifecycle()
+    var showChaptersSheet by remember { mutableStateOf(false) }
     var showSongInfoBottomSheet by remember { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
     var showArtistPicker by rememberSaveable { mutableStateOf(false) }
@@ -397,8 +403,12 @@ fun FullPlayerContent(
     }
 
     val onSongMetadataQueueClick = {
-        showSongInfoBottomSheet = true
-        onShowQueueClicked()
+        if (isSpoken) {
+            showChaptersSheet = true
+        } else {
+            showSongInfoBottomSheet = true
+            onShowQueueClicked()
+        }
     }
 
     val onSongMetadataArtistClick = {
@@ -515,7 +525,9 @@ fun FullPlayerContent(
             requestedScrollIndex = pendingCarouselIndex,
             onSongSelected = onAlbumSongSelected,
             onAlbumClick = { albumSong ->
-                playerViewModel.triggerAlbumNavigationFromPlayer(albumSong.albumId)
+                if (albumSong.albumId != com.theveloper.pixelplay.data.spoken.SpokenMedia.SPOKEN_ALBUM_ID) {
+                    playerViewModel.triggerAlbumNavigationFromPlayer(albumSong.albumId)
+                }
             },
             modifier = modifier
         )
@@ -552,9 +564,17 @@ fun FullPlayerContent(
             placeholderColor = placeholderColor,
             placeholderOnColor = placeholderOnColor,
             isPlayingProvider = isPlayingProvider,
-            onPrevious = onPreviousWithOptimisticCarousel,
+            onPrevious = if (isSpoken) {
+                { spokenViewModel.skip(playerViewModel, -15_000L) }
+            } else onPreviousWithOptimisticCarousel,
             onPlayPause = onPlayPause,
-            onNext = onNextWithOptimisticCarousel,
+            onNext = if (isSpoken) {
+                { spokenViewModel.skip(playerViewModel, 30_000L) }
+            } else onNextWithOptimisticCarousel,
+            skipSeconds = if (isSpoken) 15 to 30 else null,
+            spokenSpeedLabel = if (isSpoken) formatSpokenSpeed(spokenSpeed) else null,
+            onSpeedClick = { spokenViewModel.cycleSpeed() },
+            onChaptersClick = { showChaptersSheet = true },
             transportPlayPauseColors = transportPlayPauseColors,
             transportSkipColors = transportSkipButtonColors,
             isShuffleEnabledProvider = isShuffleEnabledProvider,
@@ -881,8 +901,12 @@ fun FullPlayerContent(
                                     )
                                     .background(playerOnAccentColor.copy(alpha = 0.7f))
                                     .clickable {
-                                        showSongInfoBottomSheet = true
-                                        onShowQueueClicked()
+                                        if (isSpoken) {
+                                            showChaptersSheet = true
+                                        } else {
+                                            showSongInfoBottomSheet = true
+                                            onShowQueueClicked()
+                                        }
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -980,6 +1004,15 @@ fun FullPlayerContent(
             onShuffleToggle = onShuffleToggle,
             onRepeatToggle = onRepeatToggle,
             onFavoriteToggle = onFavoriteToggle
+        )
+    }
+
+    if (showChaptersSheet && spokenRef != null) {
+        com.theveloper.pixelplay.presentation.spoken.ChaptersSheet(
+            spokenRef = spokenRef,
+            playerViewModel = playerViewModel,
+            spokenViewModel = spokenViewModel,
+            onDismiss = { showChaptersSheet = false }
         )
     }
 
@@ -1118,6 +1151,10 @@ private fun FullPlayerControlsSection(
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    skipSeconds: Pair<Int, Int>? = null,
+    spokenSpeedLabel: String? = null,
+    onSpeedClick: () -> Unit = {},
+    onChaptersClick: () -> Unit = {},
     transportPlayPauseColors: TransportButtonColors,
     transportSkipColors: TransportButtonColors,
     isShuffleEnabledProvider: () -> Boolean,
@@ -1172,12 +1209,24 @@ private fun FullPlayerControlsSection(
                 colorPreviousButton = transportSkipColors.container,
                 colorNextButton = transportSkipColors.container,
                 tintPreviousIcon = transportSkipColors.content,
-                tintNextIcon = transportSkipColors.content
+                tintNextIcon = transportSkipColors.content,
+                skipSeconds = skipSeconds
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            BottomToggleRow(
+            if (spokenSpeedLabel != null) {
+                SpokenToggleRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 66.dp, max = 86.dp)
+                        .padding(horizontal = 26.dp, vertical = 0.dp)
+                        .padding(bottom = 6.dp),
+                    speedLabel = spokenSpeedLabel,
+                    onSpeedClick = onSpeedClick,
+                    onChaptersClick = onChaptersClick
+                )
+            } else BottomToggleRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 66.dp, max = 86.dp)
@@ -2539,6 +2588,80 @@ private fun expressiveSkipButtonColors(colorScheme: ColorScheme): TransportButto
         container = colorScheme.secondaryFixedDim,
         content = colorScheme.onSecondaryFixed
     )
+}
+
+private fun formatSpokenSpeed(speed: Float): String {
+    val s = "%.2f".format(java.util.Locale.US, speed).trimEnd('0').trimEnd('.')
+    return "$s×"
+}
+
+/**
+ * The toggle row for Audiobooks and Episodes: playback speed and chapters, in the same
+ * segmented style as shuffle / repeat / favourite.
+ */
+@Composable
+private fun SpokenToggleRow(
+    modifier: Modifier,
+    speedLabel: String,
+    onSpeedClick: () -> Unit,
+    onChaptersClick: () -> Unit
+) {
+    val rowCorners = 60.dp
+    val inactiveBg = LocalMaterialTheme.current.onSurface.copy(alpha = 0.07f)
+    val contentColor = LocalMaterialTheme.current.onSurface
+    val shape = AbsoluteSmoothCornerShape(
+        cornerRadiusBL = rowCorners, smoothnessAsPercentTR = 60,
+        cornerRadiusBR = rowCorners, smoothnessAsPercentBL = 60,
+        cornerRadiusTL = rowCorners, smoothnessAsPercentBR = 60,
+        cornerRadiusTR = rowCorners, smoothnessAsPercentTL = 60
+    )
+    Box(
+        modifier = modifier.background(
+            color = LocalMaterialTheme.current.surfaceContainerLowest.copy(alpha = 0.7f),
+            shape = shape
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(6.dp)
+                .clip(shape),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(shape)
+                    .background(LocalMaterialTheme.current.primaryFixed)
+                    .clickable(onClick = onSpeedClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = speedLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = LocalMaterialTheme.current.onPrimaryFixed
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(shape)
+                    .background(inactiveBg)
+                    .clickable(onClick = onChaptersClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.rounded_format_list_bulleted_24),
+                    contentDescription = "Chapters",
+                    tint = contentColor
+                )
+            }
+        }
+    }
 }
 
 @Composable

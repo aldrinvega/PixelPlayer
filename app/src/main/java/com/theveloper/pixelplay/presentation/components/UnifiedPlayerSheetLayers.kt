@@ -118,14 +118,22 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     val isMiniPlayerVisible by remember {
                         derivedStateOf { playerContentExpansionFraction.value < 0.01f }
                     }
+                    // Audiobooks and Episodes: back 15 s / forward 30 s, like Now Playing.
+                    val isSpoken = com.theveloper.pixelplay.data.spoken.SpokenRef.isSpoken(currentSongNonNull.id)
+                    val spokenViewModel = com.theveloper.pixelplay.presentation.spoken.spokenViewModel()
                     MiniPlayerContentInternal(
                         song = currentSongNonNull,
                         isPlaying = infrequentPlayerState.isPlaying,
                         isCastConnecting = isCastConnecting,
                         isPreparingPlayback = isPreparingPlayback,
                         onPlayPause = { playerViewModel.playPause() },
-                        onPrevious = { playerViewModel.previousSong() },
-                        onNext = { playerViewModel.nextSong() },
+                        onPrevious = {
+                            if (isSpoken) spokenViewModel.skip(playerViewModel, -15_000L) else playerViewModel.previousSong()
+                        },
+                        onNext = {
+                            if (isSpoken) spokenViewModel.skip(playerViewModel, 30_000L) else playerViewModel.nextSong()
+                        },
+                        skipSeconds = if (isSpoken) 15 to 30 else null,
                         canScroll = isMiniPlayerVisible && infrequentPlayerState.isPlaying,
                         modifier = Modifier.fillMaxSize()
                     )

@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -75,6 +77,8 @@ fun AnimatedPlaybackControls(
     tintNextIcon: Color = tintOtherIcons,
     playPauseIconSize: Dp = 36.dp,
     iconSize: Dp = 32.dp,
+    /** When set (e.g. 15 to 30), Previous/Next become "back N s" / "forward N s" buttons. */
+    skipSeconds: Pair<Int, Int>? = null,
 ) {
     val isPlaying = isPlayingProvider()
     var lastClicked by remember { mutableStateOf<PlaybackButtonType?>(null) }
@@ -163,12 +167,16 @@ fun AnimatedPlaybackControls(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipPrevious,
-                    contentDescription = "Anterior",
-                    tint = tintPreviousIcon,
-                    modifier = Modifier.size(iconSize)
-                )
+                if (skipSeconds != null) {
+                    SkipSecondsIcon(seconds = skipSeconds.first, forward = false, tint = tintPreviousIcon, size = iconSize)
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = "Anterior",
+                        tint = tintPreviousIcon,
+                        modifier = Modifier.size(iconSize)
+                    )
+                }
             }
 
             val playWeight by animateFloatAsState(
@@ -236,14 +244,40 @@ fun AnimatedPlaybackControls(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = "Siguiente",
-                    tint = tintNextIcon,
-                    modifier = Modifier.size(iconSize)
-                )
+                if (skipSeconds != null) {
+                    SkipSecondsIcon(seconds = skipSeconds.second, forward = true, tint = tintNextIcon, size = iconSize)
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = "Siguiente",
+                        tint = tintNextIcon,
+                        modifier = Modifier.size(iconSize)
+                    )
+                }
             }
         }
+    }
+}
+
+/** A circular arrow with the number of seconds inside, for Audiobooks and Episodes. */
+@Composable
+private fun SkipSecondsIcon(seconds: Int, forward: Boolean, tint: Color, size: Dp) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size + 8.dp)) {
+        Icon(
+            imageVector = Icons.Rounded.Replay,
+            contentDescription = if (forward) "Forward $seconds seconds" else "Back $seconds seconds",
+            tint = tint,
+            modifier = Modifier
+                .size(size + 8.dp)
+                .graphicsLayer { scaleX = if (forward) -1f else 1f }
+        )
+        androidx.compose.material3.Text(
+            text = seconds.toString(),
+            color = tint,
+            fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp),
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            modifier = Modifier.padding(top = 3.dp)
+        )
     }
 }
 

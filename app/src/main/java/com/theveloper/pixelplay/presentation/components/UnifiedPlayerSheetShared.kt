@@ -23,6 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.Text
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -70,7 +73,9 @@ internal fun MiniPlayerContentInternal(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
-    canScroll: Boolean = true
+    canScroll: Boolean = true,
+    /** When set (e.g. 15 to 30), Previous/Next show as "back N s" / "forward N s". */
+    skipSeconds: Pair<Int, Int>? = null
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val controlsEnabled = !isCastConnecting && !isPreparingPlayback
@@ -164,12 +169,16 @@ internal fun MiniPlayerContentInternal(
                 },
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Rounded.SkipPrevious,
-                contentDescription = "Anterior",
-                tint = LocalMaterialTheme.current.primary,
-                modifier = Modifier.size(22.dp)
-            )
+            if (skipSeconds != null) {
+                MiniSkipIcon(skipSeconds.first, forward = false, tint = LocalMaterialTheme.current.primary)
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.SkipPrevious,
+                    contentDescription = "Anterior",
+                    tint = LocalMaterialTheme.current.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(8.dp))
@@ -211,12 +220,38 @@ internal fun MiniPlayerContentInternal(
                 ) { onNext() },
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Rounded.SkipNext,
-                contentDescription = "Siguiente",
-                tint = LocalMaterialTheme.current.primary,
-                modifier = Modifier.size(22.dp)
-            )
+            if (skipSeconds != null) {
+                MiniSkipIcon(skipSeconds.second, forward = true, tint = LocalMaterialTheme.current.primary)
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = "Siguiente",
+                    tint = LocalMaterialTheme.current.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
+    }
+}
+
+/** Circular arrow with the seconds inside, matching the Now Playing skip buttons. */
+@Composable
+private fun MiniSkipIcon(seconds: Int, forward: Boolean, tint: androidx.compose.ui.graphics.Color) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(28.dp)) {
+        Icon(
+            imageVector = Icons.Rounded.Replay,
+            contentDescription = if (forward) "Forward $seconds seconds" else "Back $seconds seconds",
+            tint = tint,
+            modifier = Modifier
+                .size(28.dp)
+                .graphicsLayer { scaleX = if (forward) -1f else 1f }
+        )
+        Text(
+            text = seconds.toString(),
+            color = tint,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 2.dp)
+        )
     }
 }
