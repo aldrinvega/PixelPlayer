@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay.presentation.screens
 
+import com.theveloper.pixelplay.presentation.spoken.searchForScreen
+import com.theveloper.pixelplay.presentation.spoken.spokenSearchSections
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.navigation.navigateSafelyReplacing
 
@@ -260,6 +262,36 @@ fun SearchScreen(
         playerViewModel.performSearch(searchQuery)
     }
     val searchResults = searchUiState.searchResults
+
+    // Audiobooks and Podcasts: grouped after music, searched in the Audiobookshelf library,
+    // each with a row that opens Get or Discover with the same text.
+    val spokenVm = com.theveloper.pixelplay.presentation.spoken.spokenViewModel()
+    val absLoggedIn by spokenVm.isLoggedIn.collectAsStateWithLifecycle()
+    val helperConnected by spokenVm.isHelperConnected.collectAsStateWithLifecycle()
+    val spokenBooks by spokenVm.books.collectAsStateWithLifecycle()
+    val spokenPodcasts by spokenVm.podcasts.collectAsStateWithLifecycle()
+    val spokenLatest by spokenVm.latestEpisodes.collectAsStateWithLifecycle()
+    val spokenResults = remember(searchQuery, spokenBooks, spokenPodcasts, spokenLatest) {
+        spokenVm.searchForScreen(searchQuery)
+    }
+    val showSpokenBooks = currentFilter == SearchFilterType.ALL && searchQuery.trim().length >= 2 && (absLoggedIn || helperConnected)
+    val showSpokenPodcasts = currentFilter == SearchFilterType.ALL && searchQuery.trim().length >= 2 && absLoggedIn
+    val showSoulseek = currentFilter == SearchFilterType.ALL && searchQuery.trim().length >= 2 && helperConnected
+    val spokenContent: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? =
+        if (showSpokenBooks || showSpokenPodcasts || showSoulseek) {
+            {
+                spokenSearchSections(
+                    query = searchQuery,
+                    results = spokenResults,
+                    vm = spokenVm,
+                    player = playerViewModel,
+                    navController = navController,
+                    showAudiobooks = showSpokenBooks,
+                    showPodcasts = showSpokenPodcasts,
+                    showSoulseek = showSoulseek
+                )
+            }
+        } else null
     val handleSongMoreOptionsClick: (Song) -> Unit = { song ->
         playerViewModel.selectSongForInfo(song)
         showSongInfoBottomSheet = true
@@ -566,7 +598,7 @@ fun SearchScreen(
                         }
                         Box(modifier = Modifier.fillMaxSize()) {
                             Crossfade(
-                                targetState = searchResults.isEmpty(),
+                                targetState = searchResults.isEmpty() && spokenContent == null,
                                 animationSpec = tween(durationMillis = 190),
                                 label = "search_results_fade"
                             ) { isEmpty ->
@@ -578,6 +610,7 @@ fun SearchScreen(
                                 } else {
                                     SearchResultsList(
                                         results = searchResults,
+                                        spokenContent = spokenContent,
                                         searchQuery = searchQuery,
                                         playerViewModel = playerViewModel,
                                         onItemSelected = {
@@ -1091,12 +1124,13 @@ fun SearchResultsList(
     getAlbumSelectionIndex: (Long) -> Int? = { null },
     onPlaylistLongPress: (Playlist) -> Unit = {},
     onPlaylistSelectionToggle: (Playlist) -> Unit = {},
-    getPlaylistSelectionIndex: (String) -> Int? = { null }
+    getPlaylistSelectionIndex: (String) -> Int? = { null },
+    spokenContent: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null
 ) {
     val localDensity = LocalDensity.current
     val playerStableState by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
 
-    if (results.isEmpty()) {
+    if (results.isEmpty() && spokenContent == null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1336,6 +1370,8 @@ fun SearchResultsList(
                 }
             }
         }
+        // Audiobooks and Podcasts groups, after the music results.
+        spokenContent?.invoke(this)
     }
 }
 
