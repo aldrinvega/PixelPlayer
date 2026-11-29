@@ -545,13 +545,16 @@ class PlaybackDispatchStateHolder @Inject constructor(
             // Check if shuffle is currently active in the player
             val isShuffleOn = playbackStateHolder.stablePlayerState.value.isShuffleEnabled
 
+            // Audiobooks and Episodes always play in order.
+            val isSpokenQueue = validSongs.all { com.theveloper.pixelplay.data.spoken.SpokenRef.isSpoken(it.id) }
+
             // If Persistent Shuffle is OFF, we reset shuffle to "false" every time a new album starts
-            if (!isPersistent) {
+            if (!isPersistent || isSpokenQueue) {
                 playbackStateHolder.updateStablePlayerState { it.copy(isShuffleEnabled = false) }
             }
 
             // If shuffle is persistent and currently ON, we shuffle the new songs immediately
-            val finalSongsToPlay = if (isPersistent && isShuffleOn) {
+            val finalSongsToPlay = if (isPersistent && isShuffleOn && !isSpokenQueue) {
                 // Shuffle the list but make sure the song you clicked stays at its current index or starts first
                 withContext(Dispatchers.Default) {
                     QueueUtils.buildAnchoredShuffleQueueSuspending(
@@ -916,7 +919,8 @@ class PlaybackDispatchStateHolder @Inject constructor(
             scheme != "qqmusic" &&
             scheme != "navidrome" &&
             scheme != "jellyfin" &&
-            scheme != "gdrive"
+            scheme != "gdrive" &&
+            scheme != "abs"
         ) {
             return mediaItem
         }

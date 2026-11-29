@@ -136,8 +136,10 @@ object CloudStreamSecurity {
         // Allow private IPs and .local for Subsonic/Navidrome/Jellyfin servers which are often self-hosted
         val isNavidromeStream = httpUrl.pathSegments.contains("stream.view")
         val isJellyfinStream = httpUrl.pathSegments.contains("Audio") && httpUrl.pathSegments.contains("universal")
-        
-        if (!isNavidromeStream && !isJellyfinStream) {
+        val segments = httpUrl.pathSegments
+        val isAudiobookshelfStream = segments.size >= 5 && segments[0] == "api" && segments[1] == "items" && segments[3] == "file"
+
+        if (!isNavidromeStream && !isJellyfinStream && !isAudiobookshelfStream) {
             if (host in FORBIDDEN_HOSTS) return false
             if (host.endsWith(".local")) return false
             if (isPrivateIpv4Literal(host)) return false
