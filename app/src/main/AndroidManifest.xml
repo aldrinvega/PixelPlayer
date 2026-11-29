@@ -114,6 +114,20 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".presentation.spoken.auth.AudiobookshelfLoginActivity"
+            android:exported="false"
+            android:label="Audiobookshelf Login"
+            android:theme="@style/Theme.PixelPlay"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".presentation.spoken.auth.HelperLoginActivity"
+            android:exported="false"
+            android:label="Helper"
+            android:theme="@style/Theme.PixelPlay"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".presentation.jellyfin.auth.JellyfinLoginActivity"
             android:exported="false"
             android:label="Jellyfin Login"

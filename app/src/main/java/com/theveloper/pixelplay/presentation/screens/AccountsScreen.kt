@@ -36,6 +36,8 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Sync
@@ -563,6 +565,8 @@ private fun EmptyAccountsCard(
                     ExternalServiceAccount.GOOGLE_DRIVE -> painterResource(R.drawable.rounded_drive_export_24)
                     ExternalServiceAccount.JELLYFIN -> painterResource(R.drawable.ic_jellyfin)
                     ExternalServiceAccount.NAVIDROME -> painterResource(R.drawable.ic_navidrome_md3)
+                    ExternalServiceAccount.AUDIOBOOKSHELF -> painterResource(R.drawable.rounded_headphones_24)
+                    ExternalServiceAccount.HELPER -> painterResource(R.drawable.rounded_search_24)
                 }
                 FilledTonalButton(
                     onClick = { if (!isComingSoon) onConnect(service) },
@@ -655,6 +659,22 @@ private fun servicePalette(service: ExternalServiceAccount): ServicePalette {
             primaryActionContainer = Color(0xFFE3F2FD),
             primaryActionTint = Color(0xFF1565C0)
         )
+        ExternalServiceAccount.AUDIOBOOKSHELF -> ServicePalette(
+            iconContainer = MaterialTheme.colorScheme.primaryContainer,
+            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+            statusContainer = Color(0xFFD7F4D0),
+            statusTint = Color(0xFF1E5E18),
+            primaryActionContainer = MaterialTheme.colorScheme.primaryContainer,
+            primaryActionTint = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+        ExternalServiceAccount.HELPER -> ServicePalette(
+            iconContainer = MaterialTheme.colorScheme.secondaryContainer,
+            iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+            statusContainer = Color(0xFFD7F4D0),
+            statusTint = Color(0xFF1E5E18),
+            primaryActionContainer = MaterialTheme.colorScheme.secondaryContainer,
+            primaryActionTint = MaterialTheme.colorScheme.onSecondaryContainer
+        )
     }
 }
 
@@ -666,6 +686,8 @@ private fun accountIcon(service: ExternalServiceAccount): ImageVector {
         ExternalServiceAccount.QQ_MUSIC -> Icons.Rounded.MusicNote
         ExternalServiceAccount.NAVIDROME -> Icons.Rounded.CloudQueue
         ExternalServiceAccount.JELLYFIN -> Icons.Rounded.CloudQueue
+        ExternalServiceAccount.AUDIOBOOKSHELF -> Icons.Rounded.Headphones
+        ExternalServiceAccount.HELPER -> Icons.Rounded.Key
     }
 }
 
@@ -721,6 +743,8 @@ private fun serviceDisplayName(service: ExternalServiceAccount): String {
         ExternalServiceAccount.QQ_MUSIC -> stringResource(R.string.auth_qq_title)
         ExternalServiceAccount.NAVIDROME -> stringResource(R.string.auth_subsonic_title)
         ExternalServiceAccount.JELLYFIN -> stringResource(R.string.auth_jellyfin_title)
+        ExternalServiceAccount.AUDIOBOOKSHELF -> "Audiobookshelf"
+        ExternalServiceAccount.HELPER -> "Helper (AudioBook Bay)"
     }
 }
 
@@ -783,6 +807,15 @@ private fun openService(
                 )
             }
         }
+        // Both open their connect screen, prefilled when already connected.
+        ExternalServiceAccount.AUDIOBOOKSHELF -> safeStartActivity(
+            context = context,
+            intent = Intent(context, com.theveloper.pixelplay.presentation.spoken.auth.AudiobookshelfLoginActivity::class.java)
+        )
+        ExternalServiceAccount.HELPER -> safeStartActivity(
+            context = context,
+            intent = Intent(context, com.theveloper.pixelplay.presentation.spoken.auth.HelperLoginActivity::class.java)
+        )
     }
 }
 

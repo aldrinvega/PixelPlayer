@@ -28,7 +28,9 @@ enum class ExternalServiceAccount {
     NETEASE,
     QQ_MUSIC,
     NAVIDROME,
-    JELLYFIN
+    JELLYFIN,
+    AUDIOBOOKSHELF,
+    HELPER
 }
 
 data class ExternalAccountUiModel(
@@ -52,8 +54,17 @@ class AccountsViewModel @Inject constructor(
     private val neteaseRepository: NeteaseRepository,
     private val qqMusicRepository: QqMusicRepository,
     private val navidromeRepository: NavidromeRepository,
-    private val jellyfinRepository: JellyfinRepository
+    private val jellyfinRepository: JellyfinRepository,
+    private val audiobookshelfRepository: com.theveloper.pixelplay.data.audiobookshelf.AudiobookshelfRepository,
+    private val helperRepository: com.theveloper.pixelplay.data.helper.HelperRepository
 ) : ViewModel() {
+
+    private val audiobookshelfStateFlow = combine(
+        audiobookshelfRepository.isLoggedInFlow,
+        combine(audiobookshelfRepository.books, audiobookshelfRepository.podcasts) { b, p -> b.size + p.size }
+    ) { connected, count -> connected to count }
+
+    private val helperStateFlow = helperRepository.isConnectedFlow.map { it to 0 }
 
     private val loggingOutServices = MutableStateFlow<Set<ExternalServiceAccount>>(emptySet())
 
@@ -109,7 +120,9 @@ class AccountsViewModel @Inject constructor(
                 neteaseStateFlow,
                 qqMusicStateFlow,
                 navidromeStateFlow,
-                jellyfinStateFlow
+                jellyfinStateFlow,
+                audiobookshelfStateFlow,
+                helperStateFlow
             )
         ) { it.toList() },
         loggingOutServices
@@ -120,6 +133,8 @@ class AccountsViewModel @Inject constructor(
         val (qqConnected, qqPlaylistCount) = states[3] as Pair<Boolean, Int>
         val (navidromeConnected, navidromePlaylistCount) = states[4] as Pair<Boolean, Int>
         val (jellyfinConnected, jellyfinPlaylistCount) = states[5] as Pair<Boolean, Int>
+        val (absConnected, absItemCount) = states[6] as Pair<Boolean, Int>
+        val (helperConnected, _) = states[7] as Pair<Boolean, Int>
 
         val connectedAccounts = buildList {
             if (telegramConnected) {
@@ -224,6 +239,34 @@ class AccountsViewModel @Inject constructor(
                     )
                 )
             }
+            if (absConnected) {
+                add(
+                    ExternalAccountUiModel(
+                        service = ExternalServiceAccount.AUDIOBOOKSHELF,
+                        title = "Audiobookshelf",
+                        accountLabel = audiobookshelfRepository.username
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Audiobookshelf connected",
+                        syncedContentLabel = formatCount(
+                            count = absItemCount,
+                            singular = "audiobook or podcast",
+                            plural = "audiobooks and podcasts"
+                        ),
+                        isLoggingOut = ExternalServiceAccount.AUDIOBOOKSHELF in activeLogouts
+                    )
+                )
+            }
+            if (helperConnected) {
+                add(
+                    ExternalAccountUiModel(
+                        service = ExternalServiceAccount.HELPER,
+                        title = "Helper",
+                        accountLabel = helperRepository.url ?: "Helper connected",
+                        syncedContentLabel = "Gets from AudioBook Bay",
+                        isLoggingOut = ExternalServiceAccount.HELPER in activeLogouts
+                    )
+                )
+            }
         }
 
         val disconnectedServices = buildList {
@@ -233,6 +276,8 @@ class AccountsViewModel @Inject constructor(
             if (!qqConnected) add(ExternalServiceAccount.QQ_MUSIC)
             if (!navidromeConnected) add(ExternalServiceAccount.NAVIDROME)
             if (!jellyfinConnected) add(ExternalServiceAccount.JELLYFIN)
+            if (!absConnected) add(ExternalServiceAccount.AUDIOBOOKSHELF)
+            if (!helperConnected) add(ExternalServiceAccount.HELPER)
         }
 
         AccountsUiState(
@@ -259,6 +304,8 @@ class AccountsViewModel @Inject constructor(
                         ExternalServiceAccount.QQ_MUSIC -> qqMusicRepository.logout()
                         ExternalServiceAccount.NAVIDROME -> navidromeRepository.logout()
                         ExternalServiceAccount.JELLYFIN -> jellyfinRepository.logout()
+                        ExternalServiceAccount.AUDIOBOOKSHELF -> audiobookshelfRepository.logout()
+                        ExternalServiceAccount.HELPER -> helperRepository.disconnect()
                     }
                 }
             } finally {
