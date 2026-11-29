@@ -25,13 +25,15 @@ class NavidromeLoginViewModel @Inject constructor(
     private val _state = MutableStateFlow<NavidromeLoginState>(NavidromeLoginState.Idle)
     val state: StateFlow<NavidromeLoginState> = _state.asStateFlow()
 
-    fun login(serverUrl: String, username: String, password: String) {
+    val savedBackupUrl: String? get() = repository.backupUrl
+
+    fun login(serverUrl: String, username: String, password: String, backupUrl: String? = null) {
         if (_state.value is NavidromeLoginState.Loading) return
 
         viewModelScope.launch {
             _state.value = NavidromeLoginState.Loading
 
-            val result = repository.login(serverUrl, username, password)
+            val result = repository.login(serverUrl, username, password, backupUrl)
 
             _state.value = result.fold(
                 onSuccess = { NavidromeLoginState.Success(it) },

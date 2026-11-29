@@ -68,6 +68,7 @@ class NavidromeRepository @Inject constructor(
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_USERNAME = "username"
         private const val KEY_PASSWORD = "password"
+        private const val KEY_BACKUP_URL = "backup_url"
         private const val KEY_LAST_FULL_SYNC = "last_full_sync"
 
         // ID offsets for unified library (following Netease: 3-5, QQ: 6-8)
@@ -124,6 +125,7 @@ class NavidromeRepository @Inject constructor(
                 return
             }
             api.setCredentials(credentials)
+            api.backupServerUrl = prefs.getString(KEY_BACKUP_URL, null)
             _isLoggedInFlow.value = true
             Timber.d("$TAG: Restored credentials for $username@${credentials.normalizedServerUrl}")
         }
@@ -140,6 +142,10 @@ class NavidromeRepository @Inject constructor(
      */
     val serverUrl: String?
         get() = prefs.getString(KEY_SERVER_URL, null)
+
+    /** Optional LAN address used when the main address doesn't answer. */
+    val backupUrl: String?
+        get() = prefs.getString(KEY_BACKUP_URL, null)
 
     /**
      * Get the current username.
@@ -159,7 +165,7 @@ class NavidromeRepository @Inject constructor(
      * @param password The password
      * @return Result with username on success, error on failure
      */
-    suspend fun login(serverUrl: String, username: String, password: String): Result<String> {
+    suspend fun login(serverUrl: String, username: String, password: String, backupUrl: String? = null): Result<String> {
         return withContext(Dispatchers.IO) {
             try {
                 Timber.d("$TAG: Attempting login to $serverUrl as $username")
@@ -171,6 +177,7 @@ class NavidromeRepository @Inject constructor(
                     return@withContext Result.failure(IllegalArgumentException(validationError))
                 }
                 api.setCredentials(credentials)
+                api.backupServerUrl = backupUrl?.takeIf { it.isNotBlank() }
 
                 // Test connection
                 val pingResult = api.ping()
@@ -186,6 +193,7 @@ class NavidromeRepository @Inject constructor(
                     putString(KEY_SERVER_URL, credentials.normalizedServerUrl)
                         .putString(KEY_USERNAME, username)
                         .putString(KEY_PASSWORD, password)
+                        .putString(KEY_BACKUP_URL, backupUrl?.takeIf { it.isNotBlank() })
                 }
 
                 _isLoggedInFlow.value = true

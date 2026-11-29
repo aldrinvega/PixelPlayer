@@ -24,7 +24,9 @@ class NavidromeStreamProxy @Inject constructor(
     // Dynamically determine allowed hosts from the configured server URL.
     // We allow both HTTP and HTTPS for self-hosted servers.
     override val allowedHostSuffixes: Set<String>
-        get() = repository.serverUrl?.toHttpUrlOrNull()?.host?.let { setOf(it) } ?: emptySet()
+        get() = listOfNotNull(repository.serverUrl, repository.backupUrl)
+            .mapNotNull { com.theveloper.pixelplay.data.spoken.ServerAddress.normalize(it).toHttpUrlOrNull()?.host }
+            .toSet()
 
     // Stream URLs with authentication tokens are valid for a limited time.
     // Set cache expiration to 30 minutes to match typical token validity.

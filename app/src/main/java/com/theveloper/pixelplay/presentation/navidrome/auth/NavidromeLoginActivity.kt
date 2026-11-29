@@ -104,6 +104,7 @@ fun NavidromeLoginScreen(
     val focusManager = LocalFocusManager.current
 
     var serverUrl by remember { mutableStateOf("") }
+    var backupUrl by remember { mutableStateOf(viewModel.savedBackupUrl ?: "") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -303,6 +304,26 @@ fun NavidromeLoginScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
+                    ExpressiveLoginField(
+                        value = backupUrl,
+                        onValueChange = { backupUrl = it },
+                        label = "Backup address (optional)",
+                        placeholder = "http://192.168.1.10:4533",
+                        supportingText = "Your home (LAN) address, used when the main address doesn't answer",
+                        leadingIcon = Icons.Rounded.CloudQueue,
+                        enabled = !isLoading,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        ),
+                        shape = inputShape
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
                      ExpressiveLoginField(
                         value = username,
                         onValueChange = { username = it },
@@ -344,7 +365,7 @@ fun NavidromeLoginScreen(
                             onDone = {
                                 focusManager.clearFocus()
                                 if (serverUrl.isNotBlank() && username.isNotBlank() && password.isNotBlank()) {
-                                    viewModel.login(serverUrl, username, password)
+                                    viewModel.login(serverUrl, username, password, backupUrl)
                                 }
                             }
                         ),
@@ -391,7 +412,7 @@ fun NavidromeLoginScreen(
             Button(
                 onClick = {
                     focusManager.clearFocus()
-                    viewModel.login(serverUrl, username, password)
+                    viewModel.login(serverUrl, username, password, backupUrl)
                 },
                 enabled = !isLoading && serverUrl.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
                 shape = AbsoluteSmoothCornerShape(18.dp, 60),

@@ -35,6 +35,7 @@ class NavidromeApiService @Inject constructor(
         private const val API_VERSION = "1.16.1"
         private const val DEFAULT_CLIENT_ID = "PixelPlayer"
         private const val DEFAULT_FORMAT = "json"
+        private const val BACKUP_PREFER_MS = 2 * 60 * 1000L
     }
 
     // Current server credentials (can be updated at runtime)
@@ -105,9 +106,9 @@ class NavidromeApiService @Inject constructor(
         val cred = credentials ?: throw IllegalStateException("No credentials configured")
         val (token, salt) = generateAuthParams(cred.password)
 
-        val baseUrl = "${cred.normalizedServerUrl}/rest/$endpoint.view"
+        val endpointUrl = "${baseUrl(cred)}/rest/$endpoint.view"
 
-        val urlBuilder = baseUrl.toHttpUrl().newBuilder()
+        val urlBuilder = endpointUrl.toHttpUrl().newBuilder()
             .addQueryParameter("u", cred.username)
             .addQueryParameter("t", token)
             .addQueryParameter("s", salt)
@@ -132,6 +133,36 @@ class NavidromeApiService @Inject constructor(
      * @return The raw JSON response as a string
      */
     private suspend fun request(endpoint: String, params: Map<String, String> = emptyMap()): Result<String> {
+        val first = requestOnce(endpoint, params)
+        val error = first.exceptionOrNull() ?: return first
+        // Main address unreachable: try the backup (LAN) address once and keep using it for a while.
+        if (backupServerUrl.isNullOrBlank() || usingBackup() ||
+            !com.theveloper.pixelplay.data.spoken.ServerAddress.isUnreachable(error)) return first
+        useBackupUntil = System.currentTimeMillis() + BACKUP_PREFER_MS
+        val second = requestOnce(endpoint, params)
+        if (second.isFailure) useBackupUntil = 0L
+        return second
+    }
+
+    // ─── Backup address ──────────────────────────────────────────────────
+
+    /** Optional LAN address used when the main (Tailscale) address doesn't answer. */
+    @Volatile
+    var backupServerUrl: String? = null
+
+    @Volatile
+    private var useBackupUntil = 0L
+
+    private fun usingBackup(): Boolean = System.currentTimeMillis() < useBackupUntil
+
+    private fun baseUrl(cred: NavidromeCredentials): String {
+        val backup = backupServerUrl
+        return if (!backup.isNullOrBlank() && usingBackup()) {
+            com.theveloper.pixelplay.data.spoken.ServerAddress.normalize(backup)
+        } else cred.normalizedServerUrl
+    }
+
+    private suspend fun requestOnce(endpoint: String, params: Map<String, String>): Result<String> {
         return withContext(Dispatchers.IO) {
             try {
                 val url = buildApiUrl(endpoint, params)
@@ -420,7 +451,7 @@ class NavidromeApiService @Inject constructor(
         val cred = credentials ?: throw IllegalStateException("No credentials configured")
         val (token, salt) = generateAuthParams(cred.password)
 
-        val urlBuilder = "${cred.normalizedServerUrl}/rest/stream.view".toHttpUrl().newBuilder()
+        val urlBuilder = "${baseUrl(cred)}/rest/stream.view".toHttpUrl().newBuilder()
             .addQueryParameter("u", cred.username)
             .addQueryParameter("t", token)
             .addQueryParameter("s", salt)
@@ -448,7 +479,7 @@ class NavidromeApiService @Inject constructor(
         val cred = credentials ?: throw IllegalStateException("No credentials configured")
         val (token, salt) = generateAuthParams(cred.password)
 
-        return "${cred.normalizedServerUrl}/rest/getCoverArt.view"
+        return "${baseUrl(cred)}/rest/getCoverArt.view"
             .toHttpUrl().newBuilder()
             .addQueryParameter("u", cred.username)
             .addQueryParameter("t", token)
